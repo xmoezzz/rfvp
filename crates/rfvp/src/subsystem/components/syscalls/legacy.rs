@@ -769,3 +769,11 @@ simple_syscaller!(
         get_var!(args, 2)
     )
 );
+
+#[cfg(feature = "host-session")]
+pub(crate) fn register_session(ctx: &mut crate::session::Context) {
+    ctx.slot(&LEGACY_CHR_TABLE_TLS);
+    ctx.slot(&LEGACY_TEXT_STATE_TLS);
+    ctx.slot(&LEGACY_CONFIG_STATE_TLS);
+    ctx.slot(&LEGACY_UI_STATE_TLS);
+}

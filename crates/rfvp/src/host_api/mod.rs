@@ -8,7 +8,7 @@ pub mod render;
 pub mod soft_raster;
 mod srgb_tables;
 #[cfg(all(
-    any(not(feature = "no_std"), test),
+    any(not(feature = "no_std"), feature = "host-session", test),
     not(target_os = "uefi"),
     not(target_arch = "wasm32")
 ))]

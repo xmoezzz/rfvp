@@ -123,6 +123,8 @@ pub struct RfvpLoadedGame {
 }
 
 pub struct RfvpCore {
+    #[cfg(feature = "host-session")]
+    context: alloc::rc::Rc<crate::session::Context>,
     config: RfvpCoreConfig,
     pending_events: Vec<RfvpEvent>,
     frame_index: u64,
@@ -163,7 +165,13 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 
 impl RfvpCore {
     pub fn new(config: RfvpCoreConfig) -> Self {
+        #[cfg(feature = "host-session")]
+        let context = crate::session::Context::new();
+        #[cfg(feature = "host-session")]
+        let _active = context.enter();
         Self {
+            #[cfg(feature = "host-session")]
+            context,
             config,
             pending_events: Vec::new(),
             frame_index: 0,
@@ -278,6 +286,8 @@ impl RfvpCore {
     where
         <<H as RfvpHost>::FileSystem as RfvpFileSystem>::File: 'static,
     {
+        #[cfg(feature = "host-session")]
+        let _active = self.context.enter();
         match self.try_boot(host, boot) {
             Ok(()) => {
                 self.run_state = RfvpCoreRunState::Booted;
@@ -508,6 +518,8 @@ impl RfvpCore {
     }
 
     pub fn tick<H: RfvpHost>(&mut self, host: &mut H) -> RfvpResult<RfvpTickResult> {
+        #[cfg(feature = "host-session")]
+        let _active = self.context.enter();
         let now = host.clock().ticks_us();
         let elapsed_us = match self.last_tick_us.replace(now) {
             Some(prev) => now.saturating_sub(prev),
@@ -604,35 +616,44 @@ impl RfvpCore {
         })
     }
 
-    /// Write the global save (flags, read-text marks) if it changed since it was last written.
+    /// Reset the elapsed-time origin after a host pause.
+    pub fn resume_clock(&mut self) {
+        self.last_tick_us = None;
+    }
+
+    /// Flush the native global save without executing another instruction.
+    /// On failure the host can retry while it still owns the save store.
+    pub fn shutdown<H: RfvpHost>(&mut self, host: &mut H) -> RfvpResult<()> {
+        #[cfg(feature = "host-session")]
+        let _active = self.context.enter();
+        if self.run_state == RfvpCoreRunState::Booted {
+            self.flush_global()?;
+        }
+        self.quit_requested = true;
+        self.clear_events();
+        host.audio().shutdown();
+        Ok(())
+    }
+
     fn save_global_if_changed<H: RfvpHost>(&mut self, host: &mut H) {
+        if let Err(error) = self.flush_global() {
+            host.log(RfvpLogLevel::Warn, &format!("global save failed: {error:?}"));
+        }
+    }
+
+    fn flush_global(&mut self) -> RfvpResult<()> {
         self.us_since_global_save = 0;
         let Some(storage) = self.game_data.save_manager.storage().cloned() else {
-            return;
+            return Ok(());
         };
-        let bytes = match crate::subsystem::global_savedata::encode_global_savedata_v1(
-            &self.game_data,
-        ) {
-            Ok(bytes) => bytes,
-            Err(err) => {
-                host.log(
-                    RfvpLogLevel::Warn,
-                    &format!("could not encode the global save: {err:#}"),
-                );
-                return;
-            }
-        };
+        let bytes = crate::subsystem::global_savedata::encode_global_savedata_v1(&self.game_data)
+            .map_err(|_| RfvpError::InvalidData)?;
         let hash = fnv1a(&bytes);
-        if self.last_global_save_hash == Some(hash) {
-            return;
+        if self.last_global_save_hash != Some(hash) {
+            storage.write(crate::subsystem::global_savedata::GLOBAL_SAVE_STORAGE_PATH, &bytes)?;
+            self.last_global_save_hash = Some(hash);
         }
-        match storage.write(crate::subsystem::global_savedata::GLOBAL_SAVE_STORAGE_PATH, &bytes) {
-            Ok(()) => self.last_global_save_hash = Some(hash),
-            Err(err) => host.log(
-                RfvpLogLevel::Warn,
-                &format!("could not write the global save: {err:?}"),
-            ),
-        }
+        Ok(())
     }
 
     /// Commit a `SaveWrite(slot)` whose payload `SaveCreate(3, ..)` prepared earlier.
@@ -733,10 +754,14 @@ impl RfvpCore {
     }
 
     pub fn render_empty_frame<H: RfvpHost>(&mut self, host: &mut H) -> RfvpResult<()> {
+        #[cfg(feature = "host-session")]
+        let _active = self.context.enter();
         self.render_game_frame(host)
     }
 
     pub fn render_status_frame<H: RfvpHost>(&mut self, host: &mut H) -> RfvpResult<()> {
+        #[cfg(feature = "host-session")]
+        let _active = self.context.enter();
         self.render_game_frame(host)
     }
 

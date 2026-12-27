@@ -151,6 +151,9 @@ impl Default for AudioParams {
 }
 
 pub trait RfvpAudio {
+    /// Release session streams when the host closes the core.
+    fn shutdown(&mut self) {}
+
     fn load_encoded(
         &mut self,
         id: AudioStreamId,
@@ -190,6 +193,63 @@ pub trait RfvpAudio {
     fn destroy_stream(&mut self, id: AudioStreamId);
 
     fn tick(&mut self, delta_us: u64) -> RfvpResult<()>;
+}
+
+/// Drive the engine mixer directly from a host. Playback advances when the
+/// host pulls samples with mix_next, independently of the VM clock.
+impl<B: SoftAudioVorbis> RfvpAudio for SoftAudioMixer<B> {
+    fn shutdown(&mut self) {
+        SoftAudioMixer::shutdown(self)
+    }
+    fn tick(&mut self, _delta_us: u64) -> RfvpResult<()> {
+        Ok(())
+    }
+    fn load_encoded(
+        &mut self,
+        id: AudioStreamId,
+        kind: EncodedAudioKind,
+        bytes: &[u8],
+    ) -> RfvpResult<()> {
+        SoftAudioMixer::load_encoded(self, id, kind, bytes)
+    }
+    fn load_stream(
+        &mut self,
+        id: AudioStreamId,
+        kind: EncodedAudioKind,
+        stream: AudioByteStream,
+    ) -> RfvpResult<()> {
+        SoftAudioMixer::load_stream(self, id, kind, stream)
+    }
+    fn create_stream(&mut self, id: AudioStreamId, desc: AudioStreamDesc) -> RfvpResult<()> {
+        SoftAudioMixer::create_stream(self, id, desc)
+    }
+    fn submit_i16(&mut self, id: AudioStreamId, samples: &[i16]) -> RfvpResult<()> {
+        SoftAudioMixer::submit_i16(self, id, samples)
+    }
+    fn submit_f32(&mut self, id: AudioStreamId, samples: &[f32]) -> RfvpResult<()> {
+        SoftAudioMixer::submit_f32(self, id, samples)
+    }
+    fn play(&mut self, id: AudioStreamId, params: AudioParams, fade_in_ms: u32) -> RfvpResult<()> {
+        SoftAudioMixer::play(self, id, params, fade_in_ms)
+    }
+    fn stop(&mut self, id: AudioStreamId, fade_ms: u32) -> RfvpResult<()> {
+        SoftAudioMixer::stop(self, id, fade_ms)
+    }
+    fn pause(&mut self, id: AudioStreamId) -> RfvpResult<()> {
+        SoftAudioMixer::pause(self, id)
+    }
+    fn resume(&mut self, id: AudioStreamId) -> RfvpResult<()> {
+        SoftAudioMixer::resume(self, id)
+    }
+    fn set_params(&mut self, id: AudioStreamId, params: AudioParams) -> RfvpResult<()> {
+        SoftAudioMixer::set_params(self, id, params)
+    }
+    fn set_master_volume(&mut self, volume: f32) -> RfvpResult<()> {
+        SoftAudioMixer::set_master_volume(self, volume)
+    }
+    fn destroy_stream(&mut self, id: AudioStreamId) {
+        SoftAudioMixer::destroy_stream(self, id)
+    }
 }
 
 pub trait SoftAudioVorbis {
@@ -946,7 +1006,12 @@ mod tests {
     #[test]
     fn looping_ogg_voice_keeps_a_bounded_decode_window() {
         let config = SoftAudioConfig::default();
-        let mut mixer = SoftAudioMixer::new(RampVorbis { total_frames: 10_000 }, config);
+        let mut mixer = SoftAudioMixer::new(
+            RampVorbis {
+                total_frames: 10_000,
+            },
+            config,
+        );
         let id = AudioStreamId::bgm(0);
         mixer
             .load_encoded(id, EncodedAudioKind::Ogg, b"OggS")
@@ -971,7 +1036,10 @@ mod tests {
         }
 
         // A couple of mix chunks of decoded samples at most, never the whole stream.
-        assert!(peak <= config.mix_frames * 2 * 4, "decode window grew to {peak} samples");
+        assert!(
+            peak <= config.mix_frames * 2 * 4,
+            "decode window grew to {peak} samples"
+        );
         // The loop itself must keep producing audio.
         assert!(out.iter().any(|sample| *sample != 0));
     }

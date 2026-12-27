@@ -269,3 +269,8 @@ impl Serialize for DenseGlobals<'_> {
         }
     }
 }
+
+#[cfg(feature = "host-session")]
+pub(crate) fn register_session(ctx: &mut crate::session::Context) {
+    ctx.slot(&SESSION);
+}

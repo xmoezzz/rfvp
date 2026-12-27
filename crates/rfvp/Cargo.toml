@@ -350,3 +350,7 @@ egui-wgpu = { version = "0.27.2", optional = true }
 
 [profile.test]
 inherits = "release"
+
+[[example]]
+name = "embedded"
+required-features = ["host-session"]

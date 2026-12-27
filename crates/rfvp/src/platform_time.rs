@@ -47,6 +47,10 @@ mod no_std_time {
     #[cfg(feature="host-session")]
     host_std::thread_local! {static CLOCK:core::cell::Cell<u64>=const {core::cell::Cell::new(0)};}
     #[cfg(feature="host-session")]
+    pub(crate) fn register_session(ctx: &mut crate::session::Context) {
+        ctx.counter(&CLOCK, 0);
+    }
+    #[cfg(feature = "host-session")]
     pub fn set_host_time_us(us:u64){CLOCK.with(|c|c.set(us));}
     #[cfg(feature="host-session")]
     fn now_us()->u64{CLOCK.with(|c|c.get())}
@@ -286,3 +290,6 @@ pub use uefi_time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 // Re-export calibrate() for UEFI startup use.
 #[cfg(all(not(feature = "no_std"), target_os = "uefi"))]
 pub use uefi_time::calibrate as calibrate_uefi_clock;
+
+#[cfg(feature = "host-session")]
+pub(crate) use no_std_time::register_session;

@@ -477,3 +477,8 @@ impl Syscaller for UnimplementedNamed {
 
 unsafe impl Send for UnimplementedNamed {}
 unsafe impl Sync for UnimplementedNamed {}
+
+#[cfg(feature = "host-session")]
+pub(crate) fn register_session(ctx: &mut crate::session::Context) {
+    ctx.slot(&EXIT_DIALOG_STATE_TLS);
+}

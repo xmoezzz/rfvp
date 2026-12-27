@@ -73,3 +73,8 @@ pub fn range_f32(start: f32, end: f32) -> f32 {
     }
     start + (end - start) * next_f32()
 }
+
+#[cfg(feature = "host-session")]
+pub(crate) fn register_session(ctx: &mut crate::session::Context) {
+    ctx.counter(&SESSION_RANDOM, 0x9e37_79b9_7f4a_7c15);
+}

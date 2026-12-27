@@ -1,5 +1,8 @@
 # rfvp: A Non-Official Rust cross-platform implementation of the FVP engine and IDE.
 
+[Embed the engine](crates/rfvp/EMBEDDING.md)
+
+
 <img src="images/flake.png" width="20%">
 
 ### What is rfvp?
